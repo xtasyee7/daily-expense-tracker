@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>每日开销记账面板</title>
-  <link rel="stylesheet" href="styles.css?v=2" />
+  <link rel="stylesheet" href="styles.css?v=3" />
   <script>
     (function () {
       try {
@@ -89,6 +89,12 @@
               <div class="stat-label" id="stat-month-label">本月累计支出</div>
               <div class="stat-value" id="stat-month-total">¥0.00</div>
               <div class="stat-meta" id="stat-month-meta">本月 0 笔</div>
+            </div>
+
+            <div class="stat-tile stat-tile-year">
+              <div class="stat-label" id="stat-year-label">当年总支出</div>
+              <div class="stat-value" id="stat-year-total">¥0.00</div>
+              <div class="stat-meta" id="stat-year-meta">全年 0 笔</div>
             </div>
 
             <div class="stat-tile">
@@ -286,6 +292,7 @@
               <button type="button" class="seg-btn" data-range="today" role="tab" aria-selected="false">今日</button>
               <button type="button" class="seg-btn" data-range="week" role="tab" aria-selected="false">本周</button>
               <button type="button" class="seg-btn is-active" data-range="month" id="tab-month-btn" role="tab" aria-selected="true">本月</button>
+              <button type="button" class="seg-btn" data-range="year" id="tab-year-btn" role="tab" aria-selected="false">全年</button>
             </div>
           </div>
 
@@ -360,6 +367,6 @@
 
   <script src="vendor/lucide.min.js"></script>
   <script src="vendor/chart.umd.min.js"></script>
-  <script src="app.js?v=2"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>
