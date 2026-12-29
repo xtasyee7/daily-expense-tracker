@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>每日开销记账面板</title>
+  <link rel="stylesheet" href="styles.css?v=2" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('expense_tracker_theme_v1');
+        var theme = saved === 'dark' || saved === 'light' ? saved : 'light';
+        document.documentElement.setAttribute('data-theme', theme);
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+    })();
+  </script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 顶部栏 -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <i data-lucide="wallet"></i>
+        </div>
+        <div class="brand-text">
+          <h1>每日开销记账面板</h1>
+          <p id="header-subtitle" class="subtitle">本地数据自动保存</p>
+        </div>
+      </div>
+
+      <div class="month-switcher" aria-label="切换统计年份和月份">
+        <button type="button" class="month-nav-btn" id="btn-prev-month" title="上个月" aria-label="上个月">
+          <i data-lucide="chevron-left"></i>
+        </button>
+        <div class="month-selects">
+          <select id="select-year" class="ym-select" aria-label="选择年份"></select>
+          <span class="ym-sep">年</span>
+          <select id="select-month" class="ym-select" aria-label="选择月份"></select>
+          <span class="ym-sep">月</span>
+        </div>
+        <button type="button" class="month-nav-btn" id="btn-next-month" title="下个月" aria-label="下个月">
+          <i data-lucide="chevron-right"></i>
+        </button>
+        <button type="button" class="month-today-btn" id="btn-current-month" hidden>本月</button>
+      </div>
+
+      <div class="topbar-actions">
+        <button type="button" class="tool-btn" id="btn-export-csv" title="导出 CSV 表格">
+          <i data-lucide="file-spreadsheet"></i>
+          <span>导出 CSV</span>
+        </button>
+        <button type="button" class="tool-btn" id="btn-export-json" title="导出 JSON 备份">
+          <i data-lucide="download"></i>
+          <span>导出备份</span>
+        </button>
+        <button type="button" class="tool-btn" id="btn-import-json" title="导入 JSON 备份">
+          <i data-lucide="upload"></i>
+          <span>导入备份</span>
+        </button>
+        <input type="file" id="input-import-file" accept=".json,application/json" hidden />
+        <button type="button" class="tool-btn tool-btn-danger" id="btn-clear-data" title="清空所有数据">
+          <i data-lucide="trash-2"></i>
+          <span>清空</span>
+        </button>
+        <button type="button" class="icon-btn theme-toggle" id="btn-theme-toggle" title="切换深浅色模式" aria-label="切换深浅色模式">
+          <i data-lucide="moon" class="icon-moon"></i>
+          <i data-lucide="sun" class="icon-sun"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Bento 双栏主体 -->
+    <main class="bento-layout">
+      <!-- 左侧栏：概览 + 快速记账 + 明细列表 -->
+      <div class="bento-col bento-col-left">
+        <!-- 1) 顶部概览卡片 -->
+        <section class="card overview-card" aria-label="收支概览">
+          <div class="stats-grid">
+            <div class="stat-tile stat-tile-today">
+              <div class="stat-label">今日总支出</div>
+              <div class="stat-value" id="stat-today-total">¥0.00</div>
+              <div class="stat-meta" id="stat-today-count">今日 0 笔</div>
+            </div>
+
+            <div class="stat-tile">
+              <div class="stat-label" id="stat-month-label">本月累计支出</div>
+              <div class="stat-value" id="stat-month-total">¥0.00</div>
+              <div class="stat-meta" id="stat-month-meta">本月 0 笔</div>
+            </div>
+
+            <div class="stat-tile">
+              <div class="stat-label">
+                <span>今日剩余预算</span>
+              </div>
+              <div class="stat-value" id="stat-remaining">¥150.00</div>
+              <div class="stat-meta budget-editor-wrap">
+                <span>每日预算 </span>
+                <button type="button" class="budget-inline-btn" id="budget-display-btn" title="点击修改每日预算">
+                  <span id="budget-display-value">¥150</span>
+                  <i data-lucide="pencil"></i>
+                </button>
+                <span class="budget-input-group" id="budget-edit-group" hidden>
+                  <span class="currency-mini">¥</span>
+                  <input
+                    type="number"
+                    id="budget-edit-input"
+                    min="1"
+                    max="999999"
+                    step="1"
+                    inputmode="decimal"
+                    aria-label="修改每日预算"
+                  />
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div class="progress-section">
+            <div class="progress-header">
+              <div class="progress-title-row">
+                <span class="progress-title">今日预算进度</span>
+                <span class="status-badge status-safe" id="budget-status-badge">宽裕</span>
+              </div>
+              <span class="progress-percent" id="budget-progress-percent">0%</span>
+            </div>
+            <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="budget-progress-track">
+              <div class="progress-fill" id="budget-progress-fill" style="width: 0%"></div>
+              <div class="progress-marker" style="left: 80%" title="80% 预警线"></div>
+            </div>
+            <div class="progress-scale">
+              <span>¥0</span>
+              <span class="scale-warn">80% 预警</span>
+              <span id="progress-scale-max">¥150</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2) 快速记账区 -->
+        <section class="card entry-card" aria-label="快速记账">
+          <div class="card-header">
+            <div class="card-title-wrap">
+              <i data-lucide="plus-circle" class="card-title-icon"></i>
+              <h2>快速记账</h2>
+            </div>
+            <span class="card-hint">Enter 直接保存</span>
+          </div>
+
+          <form id="expense-form" class="expense-form" novalidate>
+            <div class="amount-row">
+              <span class="amount-prefix">¥</span>
+              <input
+                type="number"
+                id="input-amount"
+                class="amount-input"
+                placeholder="0.00"
+                step="0.01"
+                min="0.01"
+                inputmode="decimal"
+                autocomplete="off"
+                autofocus
+                aria-label="支出金额"
+              />
+            </div>
+
+            <div class="category-grid" id="category-selector" role="radiogroup" aria-label="选择支出分类">
+              <!-- 由 JS 渲染 6 个分类按钮 -->
+            </div>
+
+            <div class="entry-fields">
+              <div class="field-group field-note">
+                <i data-lucide="message-square" class="field-icon"></i>
+                <input
+                  type="text"
+                  id="input-note"
+                  class="text-input"
+                  placeholder="备注（选填，如：午餐牛肉面）"
+                  maxlength="40"
+                  autocomplete="off"
+                  aria-label="备注"
+                />
+              </div>
+              <div class="field-group field-date">
+                <i data-lucide="calendar" class="field-icon"></i>
+                <input
+                  type="date"
+                  id="input-date"
+                  class="text-input date-input"
+                  aria-label="支出日期"
+                />
+              </div>
+              <button type="submit" class="submit-btn" id="btn-submit">
+                <i data-lucide="check"></i>
+                <span>记一笔</span>
+              </button>
+            </div>
+          </form>
+
+          <div class="shortcuts-bar">
+            <span class="shortcuts-label">
+              <i data-lucide="zap"></i>
+              快捷记账
+            </span>
+            <div class="shortcuts-list" id="quick-shortcuts">
+              <button type="button" class="shortcut-pill" data-category="food" data-amount="15" data-note="早饭">
+                <span class="pill-dot" style="background: #F97316"></span>
+                <span>早饭</span>
+                <strong>¥15</strong>
+              </button>
+              <button type="button" class="shortcut-pill" data-category="food" data-amount="25" data-note="咖啡">
+                <span class="pill-dot" style="background: #F97316"></span>
+                <span>咖啡</span>
+                <strong>¥25</strong>
+              </button>
+              <button type="button" class="shortcut-pill" data-category="transport" data-amount="8" data-note="地铁">
+                <span class="pill-dot" style="background: #3B82F6"></span>
+                <span>地铁</span>
+                <strong>¥8</strong>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4) 支出明细列表 -->
+        <section class="card list-card" aria-label="支出明细">
+          <div class="card-header">
+            <div class="card-title-wrap">
+              <i data-lucide="receipt" class="card-title-icon"></i>
+              <h2>支出明细</h2>
+            </div>
+            <span class="list-summary-badge" id="list-summary-badge">共 0 笔 · ¥0.00</span>
+          </div>
+
+          <div class="filter-bar">
+            <div class="field-group search-group">
+              <i data-lucide="search" class="field-icon"></i>
+              <input
+                type="text"
+                id="filter-search"
+                class="text-input"
+                placeholder="搜索备注或分类..."
+                autocomplete="off"
+                aria-label="关键词搜索"
+              />
+              <button type="button" class="clear-mini-btn" id="btn-clear-search" hidden title="清除搜索">
+                <i data-lucide="x"></i>
+              </button>
+            </div>
+            <div class="field-group filter-ym-group" aria-label="按年月筛选">
+              <select id="filter-year" class="filter-select" aria-label="筛选年份"></select>
+              <span class="filter-ym-divider">/</span>
+              <select id="filter-month" class="filter-select" aria-label="筛选月份"></select>
+            </div>
+            <div class="field-group filter-date-group">
+              <i data-lucide="calendar-search" class="field-icon"></i>
+              <input
+                type="date"
+                id="filter-date"
+                class="text-input date-input"
+                aria-label="按日期筛选"
+              />
+              <button type="button" class="clear-mini-btn" id="btn-clear-date" hidden title="显示全部日期">
+                <i data-lucide="x"></i>
+              </button>
+            </div>
+          </div>
+
+          <ul class="expense-list" id="expense-list" aria-live="polite">
+            <!-- 由 JS 渲染支出明细 -->
+          </ul>
+        </section>
+      </div>
+
+      <!-- 右侧栏：数据图表 -->
+      <div class="bento-col bento-col-right">
+        <!-- 分类占比环形图 -->
+        <section class="card chart-card" aria-label="分类占比环形图">
+          <div class="card-header">
+            <div class="card-title-wrap">
+              <i data-lucide="pie-chart" class="card-title-icon"></i>
+              <h2>分类占比</h2>
+            </div>
+            <div class="segmented" id="doughnut-range-tabs" role="tablist" aria-label="时间段切换">
+              <button type="button" class="seg-btn" data-range="today" role="tab" aria-selected="false">今日</button>
+              <button type="button" class="seg-btn" data-range="week" role="tab" aria-selected="false">本周</button>
+              <button type="button" class="seg-btn is-active" data-range="month" id="tab-month-btn" role="tab" aria-selected="true">本月</button>
+            </div>
+          </div>
+
+          <div class="doughnut-body" id="doughnut-body">
+            <div class="doughnut-canvas-wrap">
+              <canvas id="chart-category" aria-label="各分类支出占比环形图"></canvas>
+              <div class="doughnut-center" id="doughnut-center">
+                <span class="doughnut-center-label" id="doughnut-center-label">本月总支出</span>
+                <strong class="doughnut-center-value" id="doughnut-center-value">¥0.00</strong>
+                <span class="doughnut-center-sub" id="doughnut-center-sub">0 笔</span>
+              </div>
+            </div>
+            <ul class="legend-list" id="category-legend">
+              <!-- 由 JS 渲染 -->
+            </ul>
+          </div>
+
+          <div class="chart-empty" id="doughnut-empty" hidden>
+            <i data-lucide="inbox"></i>
+            <p>该时间段暂无支出记录</p>
+          </div>
+        </section>
+
+        <!-- 近 7 日支出柱状图 -->
+        <section class="card chart-card" aria-label="近 7 日支出柱状图">
+          <div class="card-header">
+            <div class="card-title-wrap">
+              <i data-lucide="bar-chart-3" class="card-title-icon"></i>
+              <h2>近 7 日支出</h2>
+            </div>
+            <span class="card-hint" id="weekly-avg-label">日均 ¥0.00</span>
+          </div>
+
+          <div class="bar-legend-row">
+            <span class="bar-legend-item">
+              <span class="legend-swatch swatch-normal"></span>正常
+            </span>
+            <span class="bar-legend-item">
+              <span class="legend-swatch swatch-over"></span>超支
+            </span>
+            <span class="bar-legend-item">
+              <span class="legend-dashed"></span>
+              <span id="bar-legend-budget">每日预算 ¥150</span>
+            </span>
+          </div>
+
+          <div class="bar-canvas-wrap">
+            <canvas id="chart-weekly" aria-label="近 7 日每日支出柱状图"></canvas>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- 确认清空弹窗 -->
+  <div class="modal-backdrop" id="clear-modal" hidden role="dialog" aria-modal="true" aria-labelledby="clear-modal-title">
+    <div class="modal-card">
+      <div class="modal-icon-danger">
+        <i data-lucide="alert-triangle"></i>
+      </div>
+      <h3 id="clear-modal-title">清空所有支出记录？</h3>
+      <p>此操作将删除本地保存的全部记账明细（每日预算设置会保留）。建议先导出 JSON 或 CSV 备份。</p>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" id="btn-cancel-clear">取消</button>
+        <button type="button" class="btn-danger" id="btn-confirm-clear">确认清空</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast 提示容器 -->
+  <div class="toast-container" id="toast-container" aria-live="polite"></div>
+
+  <script src="vendor/lucide.min.js"></script>
+  <script src="vendor/chart.umd.min.js"></script>
+  <script src="app.js?v=2"></script>
+</body>
+</html>
