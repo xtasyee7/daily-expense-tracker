@@ -111,6 +111,9 @@
     statMonthLabel: document.getElementById('stat-month-label'),
     statMonthTotal: document.getElementById('stat-month-total'),
     statMonthMeta: document.getElementById('stat-month-meta'),
+    statYearLabel: document.getElementById('stat-year-label'),
+    statYearTotal: document.getElementById('stat-year-total'),
+    statYearMeta: document.getElementById('stat-year-meta'),
     statRemaining: document.getElementById('stat-remaining'),
     budgetDisplayBtn: document.getElementById('budget-display-btn'),
     budgetDisplayValue: document.getElementById('budget-display-value'),
@@ -140,6 +143,7 @@
 
     doughnutRangeTabs: document.getElementById('doughnut-range-tabs'),
     tabMonthBtn: document.getElementById('tab-month-btn'),
+    tabYearBtn: document.getElementById('tab-year-btn'),
     doughnutBody: document.getElementById('doughnut-body'),
     doughnutEmpty: document.getElementById('doughnut-empty'),
     doughnutCenterLabel: document.getElementById('doughnut-center-label'),
@@ -279,7 +283,9 @@
       }),
     ].join('');
 
+    const isCurrentYear = state.selectedYear === new Date().getFullYear();
     el.tabMonthBtn.textContent = isViewingCurrentMonth() ? '本月' : `${state.selectedMonth}月`;
+    el.tabYearBtn.textContent = isCurrentYear ? '全年' : `${state.selectedYear}年`;
   }
 
   function generateId() {
@@ -518,12 +524,17 @@
   function renderOverview() {
     const todayStr = getTodayStr();
     const monthPrefix = getSelectedYearMonthPrefix();
+    const yearPrefix = `${state.selectedYear}-`;
+    const currentYear = new Date().getFullYear();
     const viewingCurrent = isViewingCurrentMonth();
+    const viewingCurrentYear = state.selectedYear === currentYear;
 
     let todayTotal = 0;
     let todayCount = 0;
     let monthTotal = 0;
     let monthCount = 0;
+    let yearTotal = 0;
+    let yearCount = 0;
 
     for (const item of state.items) {
       if (item.date === todayStr) {
@@ -534,10 +545,15 @@
         monthTotal += item.amount;
         monthCount += 1;
       }
+      if (item.date.startsWith(yearPrefix)) {
+        yearTotal += item.amount;
+        yearCount += 1;
+      }
     }
 
     todayTotal = roundMoney(todayTotal);
     monthTotal = roundMoney(monthTotal);
+    yearTotal = roundMoney(yearTotal);
     const remaining = roundMoney(state.dailyBudget - todayTotal);
     const ratio = state.dailyBudget > 0 ? (todayTotal / state.dailyBudget) * 100 : 0;
     const clampedPct = Math.min(ratio, 100);
@@ -562,6 +578,22 @@
       elapsedDays > 0
         ? `${state.selectedYear}/${pad2(state.selectedMonth)} · ${monthCount} 笔 · 日均 ${formatMoneyCompact(monthDailyAvg)}`
         : `${state.selectedYear}/${pad2(state.selectedMonth)} · ${monthCount} 笔`;
+
+    const elapsedMonths = viewingCurrentYear
+      ? now.getMonth() + 1
+      : state.selectedYear < currentYear
+        ? 12
+        : 0;
+    const yearMonthlyAvg = elapsedMonths > 0 ? yearTotal / elapsedMonths : 0;
+
+    el.statYearLabel.textContent = viewingCurrentYear
+      ? '当年总支出'
+      : `${state.selectedYear}年总支出`;
+    el.statYearTotal.textContent = formatMoney(yearTotal);
+    el.statYearMeta.textContent =
+      elapsedMonths > 0
+        ? `${state.selectedYear}年 · ${yearCount} 笔 · 月均 ${formatMoneyCompact(yearMonthlyAvg)}`
+        : `${state.selectedYear}年 · ${yearCount} 笔`;
 
     if (remaining >= 0) {
       el.statRemaining.textContent = formatMoney(remaining);
@@ -693,6 +725,10 @@
       const { start, end } = getWeekRangeStrings();
       return state.items.filter((i) => i.date >= start && i.date <= end);
     }
+    if (range === 'year') {
+      const yearPrefix = `${state.selectedYear}-`;
+      return state.items.filter((i) => i.date.startsWith(yearPrefix));
+    }
     const monthPrefix = getSelectedYearMonthPrefix();
     return state.items.filter((i) => i.date.startsWith(monthPrefix));
   }
@@ -703,6 +739,7 @@
       today: '今日总支出',
       week: '本周总支出',
       month: `${monthLabel}支出`,
+      year: `${state.selectedYear}年总支出`,
     };
     const items = getRangeItems(state.doughnutRange);
     const total = roundMoney(items.reduce((acc, i) => acc + i.amount, 0));
