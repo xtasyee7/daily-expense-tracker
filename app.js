@@ -1242,6 +1242,13 @@
   }
 
   /* ==================== 主题切换 ==================== */
+  function syncThemeColorMeta() {
+    const meta = document.getElementById('theme-color-meta');
+    if (meta) {
+      meta.setAttribute('content', isDark() ? '#0b0f17' : '#f3f5f8');
+    }
+  }
+
   function toggleTheme() {
     const next = isDark() ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', next);
@@ -1250,10 +1257,50 @@
     } catch (e) {
       // ignore
     }
+    syncThemeColorMeta();
     renderCategorySelector();
     renderExpenseList();
     renderCategoryChart();
     renderWeeklyChart();
+  }
+
+  /* ==================== PWA 离线支持 ==================== */
+  function registerServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    const isSecure =
+      window.location.protocol === 'https:' ||
+      window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1';
+    if (!isSecure) return;
+
+    window.addEventListener('load', () => {
+      navigator.serviceWorker
+        .register('./sw.js', { scope: './' })
+        .then((reg) => {
+          const isFirstInstall = !navigator.serviceWorker.controller;
+          reg.addEventListener('updatefound', () => {
+            const worker = reg.installing;
+            if (!worker) return;
+            worker.addEventListener('statechange', () => {
+              if (worker.state === 'installed' && isFirstInstall) {
+                showToast('已开启离线支持，断网也能正常打开');
+              } else if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+                worker.postMessage({ type: 'SKIP_WAITING' });
+              }
+            });
+          });
+        })
+        .catch(() => {
+          // 离线或受限环境下静默失败，不影响记账功能
+        });
+    });
+
+    window.addEventListener('offline', () => {
+      showToast('当前处于离线模式，记账数据仍会保存在本地');
+    });
+    window.addEventListener('online', () => {
+      showToast('网络已恢复');
+    });
   }
 
   /* ==================== 事件绑定 ==================== */
@@ -1449,11 +1496,13 @@
 
   /* ==================== 初始化 ==================== */
   function init() {
+    syncThemeColorMeta();
     loadInitialState();
     el.inputDate.value = getTodayStr();
     bindEvents();
     refreshIcons();
     renderAll();
+    registerServiceWorker();
 
     // 确保金额输入框在首次加载后自动聚焦
     window.setTimeout(() => {
